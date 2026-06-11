@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>供應鏈攻防戰｜AI Agent 作戰指揮中心</title>
+<style>
+  :root{
+    --acc:#46e0c8; --sup:#3b7dd8; --us:#3fae5a; --risk:#e04848;
+    --panel:rgba(8,14,20,.84); --line:rgba(70,224,200,.35);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:100%;height:100%;overflow:hidden;background:#04080d;
+    font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#dcf0ea;}
+  #c3d{position:fixed;inset:0;display:block;}
+  .hud{position:fixed;z-index:10;pointer-events:none;}
+  .hud .clickable, .hud button{pointer-events:auto;}
+
+  /* ===== 開場畫面 ===== */
+  #intro{position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at 50% 40%,#0d2230 0%,#04080d 75%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity 1s;}
+  #intro.hide{opacity:0;pointer-events:none;}
+  #intro .era{letter-spacing:.55em;color:var(--acc);font-size:14px;}
+  #intro h1{font-size:56px;letter-spacing:.18em;color:#eafff9;text-shadow:0 0 30px rgba(70,224,200,.5);font-weight:700;}
+  #intro .sub{color:#9fc4ba;font-size:16px;letter-spacing:.15em;}
+  #intro .legendRow{display:flex;gap:24px;margin-top:8px;font-size:14.5px;flex-wrap:wrap;justify-content:center;}
+  #intro .legendRow span i{display:inline-block;width:13px;height:13px;border-radius:2px;margin-right:7px;vertical-align:-1px;}
+  #btnStart{margin-top:22px;padding:13px 54px;font-size:19px;letter-spacing:.35em;text-indent:.35em;color:#04221c;
+    background:linear-gradient(180deg,#6df0d8,#2cb89e);border:1px solid #9ffbe8;border-radius:4px;cursor:pointer;
+    font-family:inherit;box-shadow:0 0 28px rgba(70,224,200,.45);font-weight:700;}
+  #btnStart:hover{filter:brightness(1.1);}
+  #intro .hint{color:#6d8a82;font-size:12.5px;margin-top:6px;letter-spacing:.06em;max-width:760px;text-align:center;line-height:1.8;}
+
+  /* ===== 上方標題列 ===== */
+  #topbar{top:0;left:0;right:0;display:flex;justify-content:center;padding-top:12px;}
+  #topbar .inner{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 30px;text-align:center;backdrop-filter:blur(4px);}
+  #topbar .t1{font-size:12.5px;color:var(--acc);letter-spacing:.42em;text-indent:.42em;}
+  #topbar .t2{font-size:23px;letter-spacing:.12em;margin-top:1px;font-weight:700;}
+  #topbar .t3{font-size:12.5px;color:#93b5ac;margin-top:2px;letter-spacing:.08em;}
+
+  /* ===== 羅盤 / 天氣 ===== */
+  #compass{top:14px;left:16px;width:74px;height:74px;}
+  #compass .dial{width:74px;height:74px;border-radius:50%;background:var(--panel);border:1px solid var(--line);position:relative;}
+  #compass .needle{position:absolute;left:50%;top:50%;width:0;height:0;transform-origin:50% 100%;
+    border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:26px solid #e25b4a;margin-left:-6px;margin-top:-26px;}
+  #compass .nLabel{position:absolute;left:50%;top:5px;transform:translateX(-50%);font-size:11px;color:var(--acc);}
+  #weatherBox{top:96px;left:16px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:13px;min-width:128px;}
+  #weatherBox .wRow{display:flex;align-items:center;gap:8px;}
+  #windArrow{display:inline-block;font-size:17px;transition:transform .8s;color:#9fd0ff;}
+  #weatherIcon{font-size:17px;}
+
+  /* ===== 左側事件卡 ===== */
+  #eventCard{left:16px;top:170px;width:344px;max-width:38vw;background:var(--panel);border:1px solid var(--line);
+    border-left:4px solid var(--acc);border-radius:6px;padding:14px 16px;backdrop-filter:blur(4px);
+    transform:translateX(-110%);transition:transform .7s cubic-bezier(.2,.8,.2,1);}
+  #eventCard.show{transform:translateX(0);}
+  #eventCard .date{font-size:12.5px;color:var(--acc);letter-spacing:.18em;}
+  #eventCard h2{font-size:20px;margin:3px 0 8px;letter-spacing:.08em;}
+  #eventCard .desc{font-size:13.5px;line-height:1.75;color:#cfe6df;}
+  #eventCard .know{margin-top:9px;padding:8px 10px;background:rgba(70,224,200,.08);border:1px dashed rgba(70,224,200,.4);
+    border-radius:5px;font-size:12.5px;line-height:1.7;color:#a8e8da;}
+  #eventCard .know b{color:var(--acc);}
+  #eventCard .tags{margin-top:9px;display:flex;flex-wrap:wrap;gap:5px;}
+  #eventCard .tag{font-size:11.5px;padding:2px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.25);color:#bcd8d0;}
+  #eventCard .tag.strat{border-color:var(--acc);color:var(--acc);}
+
+  /* ===== 右側 KPI 戰情面板 ===== */
+  #kpiPanel{right:16px;top:108px;width:258px;display:flex;flex-direction:column;gap:9px;}
+  .aCard{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:9px 12px;backdrop-filter:blur(4px);}
+  .aCard .aHead{display:flex;align-items:center;gap:9px;}
+  .aFlag{width:26px;height:30px;border-radius:3px;display:flex;align-items:center;justify-content:center;
+    font-size:15px;font-weight:700;color:#fff;box-shadow:0 0 8px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.5);}
+  .aName{font-size:14.5px;letter-spacing:.05em;font-weight:700;}
+  .aLeader{font-size:11px;color:#93b5ac;}
+  .aTroops{margin-left:auto;text-align:right;}
+  .aTroops .num{font-size:17px;font-weight:700;}
+  .aTroops .lb{font-size:10.5px;color:#7e9a92;}
+  .aBarWrap{height:7px;background:rgba(255,255,255,.1);border-radius:4px;margin-top:7px;overflow:hidden;}
+  .aBar{height:100%;border-radius:4px;transition:width 1.6s cubic-bezier(.3,.8,.3,1);}
+  .aMeta{display:flex;justify-content:space-between;font-size:11.5px;color:#aacac1;margin-top:5px;}
+  .aShips{font-size:11.5px;color:#9fb6c9;margin-top:2px;line-height:1.5;}
+
+  /* ===== 計策（Agent 決策）橫幅 ===== */
+  #stratBanner{left:50%;top:34%;transform:translate(-50%,-50%) scale(.4);opacity:0;text-align:center;z-index:40;}
+  #stratBanner.play{animation:stratIn 4.2s ease forwards;}
+  @keyframes stratIn{
+    0%{opacity:0;transform:translate(-50%,-50%) scale(.4);}
+    12%{opacity:1;transform:translate(-50%,-50%) scale(1.06);}
+    20%{transform:translate(-50%,-50%) scale(1);}
+    80%{opacity:1;}
+    100%{opacity:0;transform:translate(-50%,-50%) scale(1.04);}
+  }
+  #stratBanner .sTop{font-size:14px;color:#d8fff5;letter-spacing:.7em;text-indent:.7em;}
+  #stratBanner .sMain{font-size:52px;font-weight:700;color:var(--acc);letter-spacing:.22em;text-indent:.22em;
+    text-shadow:0 0 26px rgba(70,224,200,.9),0 0 70px rgba(70,224,200,.4);}
+  #stratBanner .sSub{font-size:14px;color:#cfe6df;letter-spacing:.2em;margin-top:4px;}
+
+  /* ===== 快訊 ===== */
+  #newsFlash{left:50%;bottom:170px;transform:translateX(-50%);background:rgba(16,80,70,.88);border:1px solid #6df0d8;
+    padding:7px 26px;border-radius:4px;font-size:15.5px;letter-spacing:.1em;opacity:0;transition:opacity .5s;z-index:30;}
+  #newsFlash.show{opacity:1;}
+  #newsFlash.bad{background:rgba(120,24,20,.88);border-color:#ff9a8a;}
+
+  /* ===== 底部時間軸 ===== */
+  #timeline{left:0;right:0;bottom:0;padding:10px 18px 14px;background:linear-gradient(0deg,rgba(4,8,13,.93) 60%,transparent);}
+  #tlPhases{display:flex;gap:4px;max-width:1100px;margin:0 auto;}
+  .ph{flex:1;cursor:pointer;text-align:center;padding:5px 2px 7px;border-radius:5px;position:relative;transition:background .3s;}
+  .ph:hover{background:rgba(70,224,200,.1);}
+  .ph .dot{width:11px;height:11px;border-radius:50%;background:#2e4a44;margin:0 auto 4px;border:2px solid #46695f;transition:all .3s;}
+  .ph.done .dot{background:#3f8a78;border-color:#5aab97;}
+  .ph.active .dot{background:var(--acc);border-color:#d8fff5;box-shadow:0 0 12px var(--acc);}
+  .ph .pname{font-size:12px;color:#7e9a92;letter-spacing:.03em;white-space:nowrap;}
+  .ph.active .pname{color:var(--acc);font-weight:700;}
+  .ph .bar{position:absolute;left:8%;right:8%;bottom:1px;height:3px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden;}
+  .ph .bar i{display:block;height:100%;width:0;background:var(--acc);}
+  #tlCtrl{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap;}
+  #tlCtrl button{background:var(--panel);border:1px solid var(--line);color:#dcf0ea;border-radius:5px;
+    padding:6px 14px;font-size:14px;cursor:pointer;font-family:inherit;letter-spacing:.04em;}
+  #tlCtrl button:hover{border-color:var(--acc);color:var(--acc);}
+  #tlCtrl button.on{background:rgba(70,224,200,.16);border-color:var(--acc);color:var(--acc);}
+  #tlCtrl .sep{color:#3e5a52;}
+
+  /* ===== 圖例 / 提示 ===== */
+  #legend{left:16px;bottom:108px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font-size:12px;}
+  #legend div{display:flex;align-items:center;gap:7px;margin:2px 0;}
+  #legend i{width:11px;height:11px;border-radius:2px;display:inline-block;}
+  #ctrlHint{right:16px;bottom:108px;font-size:11.5px;color:#6d8a82;text-align:right;line-height:1.7;}
+
+  /* ===== 點擊資訊浮窗 ===== */
+  #toast{position:fixed;z-index:60;background:var(--panel);border:1px solid var(--acc);border-radius:5px;
+    padding:8px 12px;font-size:12.5px;max-width:260px;opacity:0;transition:opacity .3s;pointer-events:none;line-height:1.6;}
+  #toast.show{opacity:1;}
+  #toast b{color:var(--acc);}
+
+  #errBox{position:fixed;inset:30% 20%;z-index:200;background:#2a0f0f;border:1px solid #e04848;border-radius:8px;
+    padding:24px;display:none;font-size:14px;line-height:1.8;}
+  @media (max-width:900px){
+    #kpiPanel{width:206px;transform:scale(.85);transform-origin:top right;}
+    #eventCard{width:280px;}
+    #intro h1{font-size:36px;}
+    .ph .pname{font-size:10px;}
+  }
+</style>
+</head>
+<body>
+<canvas id="c3d"></canvas>
+
+<!-- 開場 -->
+<div id="intro">
+  <div class="era">SUPPLY CHAIN ‧ AI AGENT WAR ROOM</div>
+  <h1>供應鏈攻防戰</h1>
+  <div class="sub">雙11 斷鏈危機 ✕ AI Agent 作戰實錄 ─ 教育訓練特別節目</div>
+  <div class="legendRow">
+    <span><i style="background:var(--sup)"></i>供應端（原料｜代工廠｜海運）</span>
+    <span><i style="background:var(--us)"></i>我方（總倉｜AI Agents）</span>
+    <span><i style="background:var(--risk)"></i>危機勢力（颱風｜效期｜爆倉）</span>
+  </div>
+  <button id="btnStart">開 始 作 戰</button>
+  <div class="hint">滑鼠拖曳旋轉視角｜滾輪縮放｜右鍵平移｜點擊倉庫、船隻、Agent 可查看說明｜下方時間軸可跳轉<br>🎵 含合成配樂與中文旁白解說，可用「音樂」「旁白」鈕開關｜每一幕附「📚 觀念補給」供應鏈知識卡</div>
+</div>
+
+<!-- HUD -->
+<div class="hud" id="topbar">
+  <div class="inner">
+    <div class="t1">供應鏈攻防戰 ‧ WAR ROOM</div>
+    <div class="t2" id="phaseTitle">供應鏈全景</div>
+    <div class="t3" id="phaseDate">雙11 倒數 45 天</div>
+  </div>
+</div>
+
+<div class="hud" id="compass"><div class="dial"><div class="needle" id="needle"></div><div class="nLabel">北</div></div></div>
+
+<div class="hud" id="weatherBox">
+  <div class="wRow"><span id="weatherIcon">☀️</span><span id="weatherText">晴</span></div>
+  <div class="wRow" style="margin-top:4px"><span id="windArrow">➤</span><span id="windText">東北風 ‧ 微</span></div>
+</div>
+
+<div class="hud" id="eventCard">
+  <div class="date" id="evDate"></div>
+  <h2 id="evTitle"></h2>
+  <div class="desc" id="evDesc"></div>
+  <div class="know" id="evKnow"></div>
+  <div class="tags" id="evTags"></div>
+</div>
+
+<div class="hud" id="kpiPanel"></div>
+
+<div class="hud" id="stratBanner">
+  <div class="sTop">A G E N T ‧ 計 策 發 動</div>
+  <div class="sMain" id="stratName">動態補貨計</div>
+  <div class="sSub" id="stratSub"></div>
+</div>
+
+<div class="hud" id="newsFlash"></div>
+
+<div class="hud" id="legend">
+  <div><i style="background:var(--sup)"></i>供應端／海運在途</div>
+  <div><i style="background:var(--us)"></i>我方倉儲與 AI Agent</div>
+  <div><i style="background:var(--risk)"></i>危機勢力</div>
+  <div><i style="background:#46e0c8"></i>訂單流（湧入）</div>
+  <div><i style="background:#9fe06a"></i>包裹流（出貨）</div>
+</div>
+<div class="hud" id="ctrlHint">拖曳：旋轉視角｜滾輪：縮放｜右鍵：平移<br>點擊節點/單位：查看說明｜時間軸：跳轉章節</div>
+
+<div class="hud" id="timeline">
+  <div id="tlPhases"></div>
+  <div id="tlCtrl">
+    <button id="btnPrev">⏮ 上一幕</button>
+    <button id="btnPlay">⏸ 暫停</button>
+    <button id="btnNext">下一幕 ⏭</button>
+    <span class="sep">｜</span>
+    <button id="btnSpeed">速度 ×1</button>
+    <span class="sep">｜</span>
+    <button id="btnCam" class="on">🎥 電影運鏡</button>
+    <button id="btnMute">🔊 音樂</button>
+    <button id="btnNarr" class="on">🗣 旁白</button>
+    <button id="btnReplay">↻ 重播</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="errBox"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+'use strict';
+function fatal(msg){var b=document.getElementById('errBox');b.style.display='block';b.innerHTML='<b>載入失敗</b><br>'+msg;}
+if(typeof THREE==='undefined'){fatal('Three.js 函式庫載入失敗，請檢查網路連線後重新整理。');}
+else{
+try{
+/* ============================================================
+   供應鏈攻防戰：AI Agent 作戰指揮中心
+   供應端=藍 / 我方=綠 / 危機=紅
+   ============================================================ */
+const FACTION={
+  sup :{key:'sup', color:0x3b7dd8,colorCss:'#3b7dd8',char:'供',name:'供應端'},
+  us  :{key:'us',  color:0x3fae5a,colorCss:'#3fae5a',char:'我',name:'我方（倉儲＋AI Agent）'},
+  risk:{key:'risk',color:0xe04848,colorCss:'#e04848',char:'危',name:'危機勢力'},
+};
+const smooth01=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+const rand=(a,b)=>a+Math.random()*(b-a);
+const DEG=Math.PI/180;
+
+// ---------- 地形（海洋＋島嶼） ----------
+function islFactor(x,z,cx,cz,rx,rzz){
+  const dx=(x-cx)/rx,dz=(z-cz)/rzz;
+  return 1-Math.sqrt(dx*dx+dz*dz);
+}
+function terrainH(x,z){
+  let h=-5;
+  const tw=islFactor(x,z,55,30,64,190);     // 台灣
+  if(tw>0){
+    const base=-5+11*smooth01(Math.min(1,tw*2.6));
+    const ridge=13*smooth01(tw)*smooth01(1-Math.abs(x-62)/20);
+    h=Math.max(h,base+ridge);
+  }
+  const jp=islFactor(x,z,432,-252,82,52);    // 日本（原料）
+  if(jp>0)h=Math.max(h,-5+10*smooth01(Math.min(1,jp*2.6))+5*smooth01(jp));
+  const na=islFactor(x,z,532,-12,50,84);     // 北美（原料）
+  if(na>0)h=Math.max(h,-5+10*smooth01(Math.min(1,na*2.6))+5*smooth01(na));
+  return h;
+}
+
+// ---------- 地點 ----------
+const LOC={
+  JP   :{x:415,z:-242,name:'日本原料供應商',sub:'膠原蛋白｜機能原料'},
+  NA   :{x:526,z:-20,name:'北美原料供應商',sub:'魚油｜益生菌原料'},
+  KEEL :{x:58,z:-115,name:'基隆港',sub:'海運進口門戶'},
+  TCPORT:{x:8,z:18,name:'台中港',sub:'海運進口門戶'},
+  FACT :{x:26,z:28,name:'GMP 代工廠',sub:'生產｜充填｜包裝'},
+  WH   :{x:38,z:-62,name:'桃園總倉',sub:'庫存中樞｜效期批號管理'},
+  HUB  :{x:72,z:-72,name:'北區物流中心',sub:'宅配｜超商集貨'},
+  TPE  :{x:86,z:-92,name:'台北消費圈',sub:''},
+  TXG  :{x:48,z:42,name:'台中消費圈',sub:''},
+  KHH  :{x:42,z:158,name:'高雄消費圈',sub:''},
+};
+const CITIES=[LOC.TPE,LOC.TXG,LOC.KHH];
+// 超商取貨點（島上散佈）
+const CVS=[[70,-40],[92,-60],[55,-10],[78,5],[60,70],[50,110],[38,135],[88,-20],[66,30],[46,-90]];
+
+// ---------- 場景 ----------
+const canvas=document.getElementById('c3d');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9db4cc);
+scene.fog=new THREE.Fog(0x9db4cc,500,1700);
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,1,4000);
+camera.position.set(-200,300,380);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.dampingFactor=0.07;
+controls.maxPolarAngle=Math.PI*0.49;controls.minDistance=25;controls.maxDistance=1400;
+controls.target.set(60,0,0);
+
+const hemi=new THREE.HemisphereLight(0xcfe0f0,0x3a5a4a,0.85);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff2dd,1.0);
+sun.position.set(-300,500,200);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-650;sun.shadow.camera.right=650;
+sun.shadow.camera.top=450;sun.shadow.camera.bottom=-450;
+sun.shadow.camera.far=1600;
+scene.add(sun);
+const whGlow=new THREE.PointLight(0x66ffd8,0,300,2);
+whGlow.position.set(LOC.WH.x,30,LOC.WH.z);scene.add(whGlow);
+
+// ---------- 地形網格 ----------
+(function buildTerrain(){
+  const g=new THREE.PlaneGeometry(1200,760,150,96);
+  g.rotateX(-Math.PI/2);
+  const pos=g.attributes.position;
+  const colors=new Float32Array(pos.count*3);
+  const cTmp=new THREE.Color();
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),z=pos.getZ(i);
+    const h=terrainH(x,z);
+    pos.setY(i,h);
+    if(h<0)cTmp.set(0x6a7a8a);
+    else if(h<3)cTmp.set(0xc8b888);
+    else if(h>13)cTmp.set(0x46663e);
+    else cTmp.set(0x6f9a55).lerp(new THREE.Color(0x568045),Math.min(1,h/13));
+    const v=rand(-0.035,0.035);
+    colors[i*3]=cTmp.r+v;colors[i*3+1]=cTmp.g+v;colors[i*3+2]=cTmp.b+v;
+  }
+  g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  g.computeVertexNormals();
+  const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true}));
+  m.receiveShadow=true;scene.add(m);
+})();
+
+// ---------- 海面 ----------
+let waterMesh;
+(function(){
+  const g=new THREE.PlaneGeometry(1200,760,90,56);
+  g.rotateX(-Math.PI/2);
+  waterMesh=new THREE.Mesh(g,new THREE.MeshPhongMaterial({color:0x1e5070,shininess:90,specular:0x88aacc,transparent:true,opacity:0.92}));
+  scene.add(waterMesh);
+})();
+function animWater(t){
+  const pos=waterMesh.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),z=pos.getZ(i);
+    pos.setY(i,0.35*Math.sin(x*0.045+t*1.2)+0.3*Math.sin(z*0.06+t*0.9));
+  }
+  pos.needsUpdate=true;
+  waterMesh.geometry.computeVertexNormals();
+}
+
+// ---------- 文字貼圖工具 ----------
+function roundRect(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function makeTextCanvas(lines,opt){
+  opt=opt||{};
+  const fs=opt.fs||44,pad=opt.pad||14;
+  const cv=document.createElement('canvas');
+  const ctx=cv.getContext('2d');
+  ctx.font='700 '+fs+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+  let w=0;lines.forEach(l=>w=Math.max(w,ctx.measureText(l).width));
+  cv.width=Math.ceil(w+pad*2);cv.height=fs*1.25*lines.length+pad*2;
+  const c2=cv.getContext('2d');
+  if(opt.bg){c2.fillStyle=opt.bg;roundRect(c2,0,0,cv.width,cv.height,10);c2.fill();
+    if(opt.border){c2.strokeStyle=opt.border;c2.lineWidth=3;roundRect(c2,2,2,cv.width-4,cv.height-4,9);c2.stroke();}}
+  c2.font='700 '+fs+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';
+  c2.textAlign='center';c2.textBaseline='middle';
+  lines.forEach((l,i)=>{
+    const y=pad+fs*1.25*(i+0.5);
+    if(opt.stroke!==false){c2.strokeStyle='rgba(0,0,0,0.85)';c2.lineWidth=Math.max(4,fs*0.16);c2.strokeText(l,cv.width/2,y);}
+    c2.fillStyle=opt.color||'#fff';c2.fillText(l,cv.width/2,y);
+  });
+  return cv;
+}
+function makeSprite(lines,opt){
+  const cv=makeTextCanvas(lines,opt);
+  const tex=new THREE.CanvasTexture(cv);tex.minFilter=THREE.LinearFilter;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,depthTest:false,transparent:true}));
+  const h=opt&&opt.h||13;
+  sp.scale.set(h*cv.width/cv.height,h,1);
+  sp.renderOrder=999;
+  return sp;
+}
+
+// ---------- 地名標示 ----------
+function addPlaceLabel(loc,big){
+  const lines=loc.sub?[loc.name,loc.sub]:[loc.name];
+  const sp=makeSprite(lines,{fs:big?54:42,color:'#eafff6',h:big?16:12});
+  const y=Math.max(terrainH(loc.x,loc.z),1);
+  sp.position.set(loc.x,y+(big?30:22),loc.z);
+  scene.add(sp);
+  const pin=new THREE.Mesh(new THREE.ConeGeometry(1.5,4.5,6),new THREE.MeshBasicMaterial({color:0x46e0c8}));
+  pin.rotation.x=Math.PI;pin.position.set(loc.x,y+7,loc.z);scene.add(pin);
+}
+Object.values(LOC).forEach(l=>addPlaceLabel(l,l.name==='桃園總倉'||l.name==='GMP 代工廠'));
+const seaLb=makeSprite(['海 運 航 線'],{fs:44,color:'#bfe0ff',h:12});
+seaLb.position.set(250,10,-160);scene.add(seaLb);
+
+// ---------- 點擊資訊（建築/單位共用） ----------
+function siteInfo(obj,title,desc){
+  obj.userData.actor={kind:'site',label:title,desc};
+}
+
+// ---------- 建築 ----------
+const clickables=[];
+function box(w,h,d,color){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color}));m.castShadow=true;return m;}
+function placeAt(g,x,z,dy){g.position.set(x,Math.max(terrainH(x,z),0.5)+(dy||0),z);scene.add(g);clickables.push(g);return g;}
+// 桃園總倉（大型）
+(function(){
+  const g=new THREE.Group();
+  const main=box(26,10,16,0x4fae6a);main.position.y=5;g.add(main);
+  const roof=box(27,1.2,17,0x2e7a48);roof.position.y=10.6;g.add(roof);
+  const door=box(10,5,0.6,0x1d3a2a);door.position.set(0,2.5,8.2);g.add(door);
+  for(let i=0;i<5;i++){const c=box(3,3,3,[0xd8a040,0x4080c8,0xc85040,0x40a880,0x9060c0][i]);c.position.set(-10+i*5,1.5,12);g.add(c);}
+  siteInfo(g,'桃園總倉','全台庫存中樞。批號／效期管理（FEFO）、安全庫存與波次揀貨都在這裡執行。');
+  placeAt(g,LOC.WH.x,LOC.WH.z);
+})();
+// GMP 代工廠
+(function(){
+  const g=new THREE.Group();
+  const main=box(20,8,13,0x7a90b8);main.position.y=4;g.add(main);
+  const chim=new THREE.Mesh(new THREE.CylinderGeometry(1.2,1.5,12),new THREE.MeshLambertMaterial({color:0x55657a}));
+  chim.position.set(-7,9,0);g.add(chim);
+  const tank=new THREE.Mesh(new THREE.CylinderGeometry(3,3,7),new THREE.MeshLambertMaterial({color:0xb8c8d8}));
+  tank.position.set(8,3.5,-9);g.add(tank);
+  siteInfo(g,'GMP 代工廠','保健食品生產基地：原料投產、充填、包裝。產能有限，大促前是兵家必爭之地。');
+  placeAt(g,LOC.FACT.x,LOC.FACT.z);
+})();
+// 北區物流中心
+(function(){
+  const g=new THREE.Group();
+  const main=box(18,7,12,0x5a9ad0);main.position.y=3.5;g.add(main);
+  const ramp=box(6,1,8,0x46685a);ramp.position.set(11,0.5,0);g.add(ramp);
+  siteInfo(g,'北區物流中心','宅配與超商物流的集貨樞紐。雙11 期間量能是最大瓶頸。');
+  placeAt(g,LOC.HUB.x,LOC.HUB.z);
+})();
+// 港口（起重機）
+[LOC.KEEL,LOC.TCPORT].forEach(p=>{
+  const g=new THREE.Group();
+  const base=box(4,14,4,0x8895a8);base.position.y=7;g.add(base);
+  const arm=box(16,2,2,0x8895a8);arm.position.set(6,14,0);g.add(arm);
+  siteInfo(g,'港口起重機（'+p.name+'）','海運原料在此卸貨、報關後送往代工廠或總倉。');
+  placeAt(g,p.x,p.z);
+});
+// 海外供應商
+[[LOC.JP,'日本供應商工廠','膠原蛋白、機能性原料的主要來源。海運至基隆約 5～7 天。'],
+ [LOC.NA,'北美供應商工廠','魚油、益生菌原料來源。海運約 14～18 天，前置時間最長。']].forEach(it=>{
+  const g=new THREE.Group();
+  const main=box(16,7,11,0x6a82c0);main.position.y=3.5;g.add(main);
+  const roof=box(17,1,12,0x46588a);roof.position.y=7.5;g.add(roof);
+  siteInfo(g,it[1],it[2]);
+  placeAt(g,it[0].x,it[0].z);
+});
+// 消費圈（城市群樓）
+CITIES.forEach(c=>{
+  const g=new THREE.Group();
+  for(let i=0;i<8;i++){
+    const b=box(rand(2.5,4),rand(3,9),rand(2.5,4),0xb8c4cc);
+    b.position.set(rand(-9,9),b.geometry.parameters.height/2,rand(-7,7));
+    g.add(b);
+  }
+  siteInfo(g,c.name,'終端消費者所在。雙11 期間訂單由此湧入。');
+  placeAt(g,c.x,c.z);
+});
+// 超商取貨點（小綠點）
+CVS.forEach(p=>{
+  const m=new THREE.Mesh(new THREE.BoxGeometry(2.2,2.2,2.2),new THREE.MeshLambertMaterial({color:0x7ad860}));
+  m.position.set(p[0],Math.max(terrainH(p[0],p[1]),0.5)+1.1,p[1]);
+  siteInfo(m,'超商取貨點','通路分流的好幫手：宅配滿載時，訂單可改導向超商取貨。');
+  scene.add(m);clickables.push(m);
+});
+
+// ---------- 航線與道路 ----------
+function dashedCurve(pts,color){
+  const curve=new THREE.CatmullRomCurve3(pts);
+  const geo=new THREE.BufferGeometry().setFromPoints(curve.getPoints(60));
+  const line=new THREE.Line(geo,new THREE.LineDashedMaterial({color,dashSize:6,gapSize:4,transparent:true,opacity:0.65}));
+  line.computeLineDistances();scene.add(line);
+  return curve;
+}
+const routeJP=dashedCurve([
+  new THREE.Vector3(LOC.JP.x-10,1,LOC.JP.z+18),
+  new THREE.Vector3(300,1,-190),
+  new THREE.Vector3(180,1,-160),
+  new THREE.Vector3(LOC.KEEL.x+18,1,LOC.KEEL.z-14)],0x6db8ff);
+const routeNA=dashedCurve([
+  new THREE.Vector3(LOC.NA.x-14,1,LOC.NA.z+30),
+  new THREE.Vector3(380,1,120),
+  new THREE.Vector3(180,1,130),
+  new THREE.Vector3(LOC.TCPORT.x+8,1,LOC.TCPORT.z+16)],0x6db8ff);
+function road(a,b){
+  const pts=[new THREE.Vector3(a.x,0,a.z),new THREE.Vector3((a.x+b.x)/2,0,(a.z+b.z)/2),new THREE.Vector3(b.x,0,b.z)];
+  pts.forEach(p=>p.y=Math.max(terrainH(p.x,p.z),0.5)+0.5);
+  const curve=new THREE.CatmullRomCurve3(pts);
+  const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,16,0.9,5,false),new THREE.MeshLambertMaterial({color:0x55605a}));
+  scene.add(tube);
+  return curve;
+}
+const roadFW=road(LOC.FACT,LOC.WH);     // 廠→倉
+const roadKW=road(LOC.KEEL,LOC.WH);     // 港→倉
+const roadWH2=road(LOC.WH,LOC.HUB);     // 倉→物流
+const roadHT=road(LOC.HUB,LOC.TPE);     // 物流→台北
+const roadWTX=road(LOC.WH,LOC.TXG);     // 倉→台中
+const roadWK=road(LOC.TXG,LOC.KHH);     // 台中→高雄
+
+// ============================================================
+//  單位（Actor）系統
+// ============================================================
+const actors=[];
+function registerActor(a){actors.push(a);}
+function makeCargoShip(){
+  const g=new THREE.Group();
+  const hull=box(18,3,6,0x3b5878);hull.position.y=1.5;g.add(hull);
+  const bridge=box(4,5,5,0xd8e0e8);bridge.position.set(-6,5,0);g.add(bridge);
+  const cols=[0xd8a040,0xc85040,0x40a880,0x4080c8];
+  for(let i=0;i<4;i++){const c=box(3.4,2.6,4.6,cols[i]);c.position.set(-1+i*3.6-3,4.3,0);g.add(c);}
+  return g;
+}
+function makePlane(){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,14,8),new THREE.MeshLambertMaterial({color:0xe8eef4}));
+  body.rotation.z=Math.PI/2;g.add(body);
+  const wing=box(4,0.5,18,0xb8c8d8);g.add(wing);
+  const tail=box(3,4,0.5,0x46e0c8);tail.position.set(-6,2,0);g.add(tail);
+  return g;
+}
+function makeTruck(color){
+  const g=new THREE.Group();
+  const trailer=box(6,3,2.8,color||0x4fae6a);trailer.position.set(-1,1.9,0);g.add(trailer);
+  const cab=box(2.2,2.2,2.6,0xd8dde2);cab.position.set(3.2,1.5,0);g.add(cab);
+  return g;
+}
+function createActor(name,mesh,opt){
+  opt=opt||{};
+  mesh.visible=false;scene.add(mesh);
+  const a={kind:opt.kind||'ship',unit:name,army:opt.army||FACTION.sup,mesh,idx:opt.idx||0,
+    cur:{x:0,y:0.4,z:0,rot:0},tgt:{x:0,y:0.4,z:0,rot:0},
+    tween:null,state:'hide',label:opt.label||name,baseY:opt.baseY!==undefined?opt.baseY:0.4};
+  mesh.userData.actor=a;
+  registerActor(a);
+  return a;
+}
+// 貨輪 3 艘
+const ships=[
+  createActor('shipJP1',makeCargoShip(),{kind:'ship',label:'日本原料船（膠原蛋白）'}),
+  createActor('shipJP2',makeCargoShip(),{kind:'ship',label:'日本原料船（機能原料）'}),
+  createActor('shipNA',makeCargoShip(),{kind:'ship',label:'北美原料船（魚油/益生菌）'}),
+];
+// 空運貨機
+const planeA=createActor('plane',makePlane(),{kind:'plane',label:'急料空運包機',baseY:46});
+// AI Agent（綠色旗標）
+const AGENTS=[
+ {n:'需求預測 Agent',d:'整合銷量、檔期與社群聲量，預測未來需求。',x:LOC.WH.x-16,z:LOC.WH.z-12},
+ {n:'補貨採購 Agent',d:'監控庫存水位與交期，自動重算訂購點並下單。',x:LOC.FACT.x-12,z:LOC.FACT.z-8},
+ {n:'效期管理 Agent',d:'盯住每一個批號效期，執行 FEFO 先效期先出。',x:LOC.WH.x+18,z:LOC.WH.z+6},
+ {n:'出貨調度 Agent',d:'把訂單分波次揀貨，最大化倉內出貨效率。',x:LOC.WH.x,z:LOC.WH.z+14},
+ {n:'物流分流 Agent',d:'即時平衡宅配/超商/外倉的出貨量能。',x:LOC.HUB.x+4,z:LOC.HUB.z-12},
+];
+AGENTS.forEach(ag=>{
+  const grp=new THREE.Group();
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,9),new THREE.MeshLambertMaterial({color:0x2a4a3a}));
+  pole.position.y=4.5;grp.add(pole);
+  const sp=makeSprite(['🤖 '+ag.n],{fs:40,color:'#fff',bg:'#3fae5ae6',border:'#bff0d0',h:7,stroke:false,pad:16});
+  sp.position.y=12;grp.add(sp);
+  ag.actor=createActor('ag_'+ag.n,grp,{kind:'agent',army:FACTION.us,label:ag.n});
+  ag.actor.desc=ag.d;
+});
+// 危機警標（紅色光柱＋標籤）
+const BEACONS=[
+ {n:'⚠ 需求暴增',d:'爆品社群聲量飆升，需求遠超原預測。',x:LOC.TPE.x,z:LOC.TPE.z,phases:[2,3]},
+ {n:'🌀 颱風攪局・海運延誤',d:'颱風打亂航班，原料船被迫滯留海上。',x:250,z:-172,phases:[3,4]},
+ {n:'⚠ 代工廠產能滿載',d:'大促前各品牌搶產能，交期被迫延長。',x:LOC.FACT.x+14,z:LOC.FACT.z+10,phases:[3,4]},
+ {n:'⏳ 效期危機',d:'部分批次效期偏短，再不出清就要報廢。',x:LOC.WH.x-14,z:LOC.WH.z+10,phases:[5]},
+ {n:'🔥 訂單洪峰',d:'雙11 開賣，訂單量瞬間衝上平日十倍。',x:LOC.WH.x+10,z:LOC.WH.z-16,phases:[6,7]},
+ {n:'🚚 宅配量能滿載',d:'宅配車隊塞爆，出貨開始堆積。',x:LOC.HUB.x,z:LOC.HUB.z+12,phases:[7]},
+];
+BEACONS.forEach(b=>{
+  const grp=new THREE.Group();
+  const cyl=new THREE.Mesh(new THREE.CylinderGeometry(2.2,3.4,38,12,1,true),
+    new THREE.MeshBasicMaterial({color:0xff5040,transparent:true,opacity:0.3,side:THREE.DoubleSide,depthWrite:false}));
+  cyl.position.y=19;grp.add(cyl);
+  const sp=makeSprite([b.n],{fs:42,color:'#fff',bg:'#c03028e8',border:'#ffb0a0',h:8,stroke:false,pad:16});
+  sp.position.y=42;grp.add(sp);
+  grp.position.set(b.x,Math.max(terrainH(b.x,b.z),0.5),b.z);
+  grp.visible=false;scene.add(grp);
+  b.grp=grp;b.cyl=cyl;
+  grp.userData.actor={kind:'site',label:b.n,desc:b.d};
+});
+
+// ---------- 颱風 ----------
+const typhoon=(function(){
+  const cv=document.createElement('canvas');cv.width=cv.height=256;
+  const c=cv.getContext('2d');
+  c.translate(128,128);
+  for(let a=0;a<Math.PI*6;a+=0.05){
+    const r=8+a*6.4;
+    const x=Math.cos(a)*r,y=Math.sin(a)*r;
+    c.fillStyle='rgba(230,240,250,'+(0.55*(1-a/(Math.PI*6)))+')';
+    c.beginPath();c.arc(x,y,7,0,Math.PI*2);c.fill();
+  }
+  const tex=new THREE.CanvasTexture(cv);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,opacity:0.9,depthWrite:false}));
+  sp.scale.set(95,95,1);
+  sp.position.set(250,46,-172);
+  sp.visible=false;scene.add(sp);
+  return sp;
+})();
+
+// ============================================================
+//  接駁卡車（沿道路循環）
+// ============================================================
+const shuttles=[];
+function addShuttle(curve,color,speed,phases,label){
+  const m=makeTruck(color);
+  m.visible=false;scene.add(m);
+  m.userData.actor={kind:'site',label,desc:'沿固定路線往返運輸。'};
+  shuttles.push({mesh:m,curve,t:Math.random(),speed,phases,label});
+  clickables.push(m);
+}
+addShuttle(roadFW,0x6a82c0,0.05,[0,1,2,3,4,5,6,7,8,9],'進貨車（代工廠→總倉）');
+addShuttle(roadKW,0x6a82c0,0.045,[0,1,2,4,5,6,7,8,9],'進貨車（基隆港→總倉）');
+addShuttle(roadWH2,0x4fae6a,0.06,[0,1,2,3,4,5,6,7,8,9],'出貨車（總倉→物流中心）');
+addShuttle(roadHT,0x4fae6a,0.06,[1,2,5,6,7,8,9],'宅配車（物流→台北）');
+addShuttle(roadWTX,0x4fae6a,0.05,[5,6,7,8,9],'宅配車（總倉→台中）');
+addShuttle(roadWK,0x4fae6a,0.05,[6,7,8,9],'宅配車（台中→高雄）');
+const _sv=new THREE.Vector3(),_sv2=new THREE.Vector3();
+function updateShuttles(dt,pi){
+  shuttles.forEach(s=>{
+    const on=s.phases.includes(pi);
+    s.mesh.visible=on;
+    if(!on)return;
+    s.t=(s.t+dt*s.speed)%1;
+    s.curve.getPointAt(s.t,_sv);
+    s.curve.getPointAt(Math.min(1,s.t+0.02),_sv2);
+    s.mesh.position.copy(_sv);s.mesh.position.y+=1;
+    s.mesh.lookAt(_sv2.x,_sv.y+1,_sv2.z);
+    s.mesh.rotateY(-Math.PI/2);
+  });
+}
+
+// ============================================================
+//  訂單流／包裹流（拋物線粒子）
+// ============================================================
+function makeArcPool(n,mesh){
+  const pool=[];
+  for(let i=0;i<n;i++){
+    const m=mesh.clone();
+    m.visible=false;scene.add(m);
+    pool.push({mesh:m,t:0,dur:1,from:new THREE.Vector3(),to:new THREE.Vector3(),free:true});
+  }
+  return pool;
+}
+const orderPool=makeArcPool(46,new THREE.Mesh(new THREE.SphereGeometry(1,6,6),new THREE.MeshBasicMaterial({color:0x46e0ff})));
+const parcelPool=makeArcPool(60,new THREE.Mesh(new THREE.BoxGeometry(1.7,1.7,1.7),new THREE.MeshBasicMaterial({color:0x9fe06a})));
+function spawnArc(pool,from,to,h,dur){
+  const a=pool.find(p=>p.free);
+  if(!a)return;
+  a.free=false;a.t=0;a.dur=dur||rand(1.4,2);
+  a.from.set(from.x+rand(-6,6),Math.max(terrainH(from.x,from.z),0.5)+3,from.z+rand(-6,6));
+  a.to.set(to.x+rand(-6,6),Math.max(terrainH(to.x,to.z),0.5)+2,to.z+rand(-6,6));
+  a.h=h||30;
+  a.mesh.visible=true;
+}
+const _av=new THREE.Vector3();
+function updateArcs(pool,dt){
+  pool.forEach(a=>{
+    if(a.free)return;
+    a.t+=dt;
+    const t=a.t/a.dur;
+    if(t>=1){a.free=true;a.mesh.visible=false;return;}
+    _av.lerpVectors(a.from,a.to,t);
+    _av.y+=a.h*4*t*(1-t);
+    a.mesh.position.copy(_av);
+    a.mesh.rotation.y+=dt*4;
+  });
+}
+let orderAcc=0,parcelAcc=0;
+function tickFlows(dt,p){
+  if(!p||!p.flows)return;
+  if(p.flows.orders){
+    orderAcc+=dt;
+    const itv=1/p.flows.orders;
+    while(orderAcc>itv){
+      orderAcc-=itv;
+      const c=CITIES[Math.floor(Math.random()*CITIES.length)];
+      spawnArc(orderPool,c,LOC.WH,36,rand(1.2,1.8));
+    }
+  }
+  if(p.flows.parcels){
+    parcelAcc+=dt;
+    const itv=1/p.flows.parcels;
+    while(parcelAcc>itv){
+      parcelAcc-=itv;
+      if(Math.random()<0.35){
+        const cv=CVS[Math.floor(Math.random()*CVS.length)];
+        spawnArc(parcelPool,LOC.HUB,{x:cv[0],z:cv[1]},26,rand(1.2,1.8));
+      }else{
+        const c=CITIES[Math.floor(Math.random()*CITIES.length)];
+        spawnArc(parcelPool,Math.random()<0.5?LOC.WH:LOC.HUB,c,34,rand(1.4,2));
+      }
+    }
+  }
+}
+
+// ============================================================
+//  天氣（風、雨）
+// ============================================================
+const WINDN=80;
+const windGeo=new THREE.BufferGeometry();
+const windPos=new Float32Array(WINDN*6);
+windGeo.setAttribute('position',new THREE.BufferAttribute(windPos,3));
+const windLines=new THREE.LineSegments(windGeo,new THREE.LineBasicMaterial({color:0xbfe8ff,transparent:true,opacity:0.25}));
+windLines.frustumCulled=false;scene.add(windLines);
+const windSeeds=[];
+for(let i=0;i<WINDN;i++)windSeeds.push({x:rand(-450,550),y:rand(10,70),z:rand(-300,300)});
+const windVec=new THREE.Vector3(0.7,0,0.7);
+let windSpeedCur=0.4,windSpeedTgt=0.4,windDirCur=35,windDirTgt=35;
+function updateWind(dt){
+  windSpeedCur+=(windSpeedTgt-windSpeedCur)*dt*0.8;
+  let dd=windDirTgt-windDirCur;
+  while(dd>180)dd-=360;while(dd<-180)dd+=360;
+  windDirCur+=dd*dt*0.8;
+  const a=windDirCur*DEG;
+  windVec.set(Math.sin(a),0,-Math.cos(a));
+  const len=8+windSpeedCur*16;
+  for(let i=0;i<WINDN;i++){
+    const s=windSeeds[i];
+    s.x+=windVec.x*windSpeedCur*dt*55;
+    s.z+=windVec.z*windSpeedCur*dt*55;
+    if(s.x>560)s.x=-460;if(s.x<-460)s.x=560;
+    if(s.z>320)s.z=-320;if(s.z<-320)s.z=320;
+    windPos[i*6]=s.x;windPos[i*6+1]=s.y;windPos[i*6+2]=s.z;
+    windPos[i*6+3]=s.x-windVec.x*len;windPos[i*6+4]=s.y;windPos[i*6+5]=s.z-windVec.z*len;
+  }
+  windGeo.attributes.position.needsUpdate=true;
+  windLines.material.opacity=0.06+windSpeedCur*0.16;
+}
+const RAINN=800;
+const rainGeo=new THREE.BufferGeometry();
+const rainPos=new Float32Array(RAINN*3);
+for(let i=0;i<RAINN;i++){rainPos[i*3]=rand(-200,500);rainPos[i*3+1]=rand(0,130);rainPos[i*3+2]=rand(-300,200);}
+rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
+const rainPts=new THREE.Points(rainGeo,new THREE.PointsMaterial({color:0xaaccee,size:1.4,transparent:true,opacity:0.55}));
+rainPts.visible=false;rainPts.frustumCulled=false;scene.add(rainPts);
+function updateRain(dt,center){
+  if(!rainPts.visible)return;
+  for(let i=0;i<RAINN;i++){
+    rainPos[i*3+1]-=dt*95;
+    rainPos[i*3]+=windVec.x*dt*30;
+    rainPos[i*3+2]+=windVec.z*dt*30;
+    if(rainPos[i*3+1]<0){
+      rainPos[i*3]=center.x+rand(-280,280);
+      rainPos[i*3+1]=rand(90,130);
+      rainPos[i*3+2]=center.z+rand(-230,230);
+    }
+  }
+  rainGeo.attributes.position.needsUpdate=true;
+}
+
+// ---------- 計策光環 ----------
+const stratRing=new THREE.Mesh(new THREE.RingGeometry(0.9,1,48),
+  new THREE.MeshBasicMaterial({color:0x6df0d8,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));
+stratRing.rotation.x=-Math.PI/2;scene.add(stratRing);
+const stratBeam=new THREE.Mesh(new THREE.CylinderGeometry(3,7,140,16,1,true),
+  new THREE.MeshBasicMaterial({color:0x9ffbe8,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));
+scene.add(stratBeam);
+let stratFXT=-1;
+function triggerStratFX(x,z){
+  stratRing.position.set(x,Math.max(terrainH(x,z),0.5)+0.8,z);
+  stratBeam.position.set(x,70,z);
+  stratFXT=0;
+}
+function updateStratFX(dt){
+  if(stratFXT<0)return;
+  stratFXT+=dt;
+  const t=stratFXT/3.2;
+  if(t>=1){stratRing.material.opacity=0;stratBeam.material.opacity=0;stratFXT=-1;return;}
+  const s=4+t*150;
+  stratRing.scale.set(s,s,1);
+  stratRing.material.opacity=0.85*(1-t);
+  stratBeam.material.opacity=0.4*(1-t);
+}
+
+// ============================================================
+//  幕（Phase）資料
+// ============================================================
+// 船的航點：route 取樣
+function onCurve(curve,t,rotAlong){
+  const p=curve.getPointAt(t);
+  const p2=curve.getPointAt(Math.min(1,t+0.02));
+  return {x:p.x,z:p.z,rot:Math.atan2(p2.z-p.z,p2.x-p.x)};
+}
+const WAY={
+shipJP1:{
+  0:{c:[routeJP,0.25],state:'sail',dur:9},
+  1:{c:[routeJP,0.45],state:'sail',dur:9},
+  2:{c:[routeJP,0.6],state:'sail',dur:9},
+  3:{c:[routeJP,0.62],state:'stall',dur:5},   // 颱風滯留
+  4:{c:[routeJP,0.78],state:'sail',dur:9},
+  5:{c:[routeJP,0.97],state:'dock',dur:8},
+  6:{state:'hide'},
+},
+shipJP2:{
+  0:{state:'hide'},
+  3:{c:[routeJP,0.15],state:'stall',dur:5},
+  4:{c:[routeJP,0.4],state:'sail',dur:9},
+  5:{c:[routeJP,0.62],state:'sail',dur:9},
+  6:{c:[routeJP,0.85],state:'sail',dur:10},
+  7:{c:[routeJP,0.97],state:'dock',dur:6},
+  9:{state:'hide'},
+},
+shipNA:{
+  0:{c:[routeNA,0.2],state:'sail',dur:9},
+  2:{c:[routeNA,0.4],state:'sail',dur:9},
+  4:{c:[routeNA,0.6],state:'sail',dur:9},
+  6:{c:[routeNA,0.8],state:'sail',dur:10},
+  8:{c:[routeNA,0.97],state:'dock',dur:6},
+},
+plane:{
+  0:{state:'hide'},
+  4:{p:[LOC.JP.x-30,LOC.JP.z+30],rot:-160*DEG,state:'fly',dur:4},
+  5:{p:[200,-120],rot:-160*DEG,state:'fly',dur:10},
+  6:{p:[LOC.WH.x+6,LOC.WH.z-30],rot:-160*DEG,state:'fly',dur:9},
+  7:{state:'hide'},
+},
+};
+AGENTS.forEach(ag=>{
+  WAY['ag_'+ag.n]={0:{p:[ag.x,ag.z],rot:0,state:'stand',dur:3}};
+});
+
+const PHASES=[
+{key:0,name:'供應鏈全景',title:'供應鏈作戰地圖',date:'雙11 倒數 45 天',dur:15,
+ desc:'這是一條保健食品與毛孩保健品的完整供應鏈：海外原料（日本／北美）經海運抵港，送進 GMP 代工廠生產，成品入桃園總倉，再經物流中心配送到全台消費者手中。五位 AI Agent 各自鎮守關鍵節點。',
+ know:'<b>📚 觀念補給｜供應鏈三段式</b>：進貨（採購補貨）→ 庫存（倉儲與效期管理）→ 出貨（訂單履約與配送）。每一段都有對應的 AI Agent 駐守。',
+ tags:['需求預測 Agent','補貨採購 Agent','效期管理 Agent','出貨調度 Agent','物流分流 Agent'],
+ kpi:{g:{big:'98%',bigLb:'訂單達交率',bar:98,l1:'庫存天數 45 天',l2:'24h 出貨率 95%',note:'運作順暢'},
+      b:{big:'3 批',bigLb:'海運在途',bar:100,l1:'交期準時率 100%',note:'航線正常'},
+      r:{big:'5',bigLb:'威脅指數',bar:5,l1:'無重大威脅',note:'風平浪靜'}},
+ weather:{icon:'☀️',label:'晴',windDir:35,windLabel:'東北風 ‧ 微',windSpeed:0.4,rain:false,night:false},
+ cam:{pos:[250,340,340],look:[210,0,-90],drift:[-140,-90,-80]},
+ news:'📦 供應鏈運作正常，雙11 備戰開始'},
+{key:1,name:'大促倒數',title:'需求預測上修三倍',date:'雙11 倒數 30 天',dur:14,
+ desc:'需求預測 Agent 整合歷史銷量、檔期活動排程與社群聲量數據，把雙11 檔期的整體需求上修為平日的三倍。補貨採購 Agent 同步收到預測，提前對代工廠加開採購單、鎖定產能。',
+ know:'<b>📚 觀念補給｜需求預測</b>：所有補貨決策的起點。預測不準，後面備貨、產能、物流全部跟著錯——所以要用多種訊號（銷量、檔期、聲量）互相校正。',
+ tags:['需求預測 Agent','補貨採購 Agent'],
+ kpi:{g:{big:'×3',bigLb:'需求預測上修',bar:98,l1:'庫存天數 44 天',l2:'24h 出貨率 95%',note:'提前備戰'},
+      b:{big:'5 批',bigLb:'海運在途',bar:100,l1:'已加開採購單、鎖定產能',note:'交期正常'},
+      r:{big:'18',bigLb:'威脅指數',bar:18,l1:'大促需求波動預警',note:'警戒'}},
+ weather:{icon:'⛅',label:'多雲',windDir:35,windLabel:'東北風 ‧ 微',windSpeed:0.45,rain:false,night:false},
+ cam:{pos:[110,130,40],look:[LOC.WH.x,0,LOC.WH.z],drift:[-30,-20,-30]},
+ news:'📈 預測 Agent：雙11 需求上看平日 3 倍！'},
+{key:2,name:'爆品警訊',title:'爆品來襲 ‧ 安全庫存增援',date:'雙11 倒數 21 天',dur:14,
+ desc:'警報！膠原蛋白飲與毛孩關節保健粉在社群突然爆紅，單品需求直線飆升、遠超原預測。需求預測 Agent 即時偵測聲量異常，補貨採購 Agent 發動「安全庫存增援計」：上調這兩支爆品的安全庫存與訂購量。',
+ know:'<b>📚 觀念補給｜安全庫存</b>：為了吸收「需求忽然變大」與「交期忽然變長」這兩種不確定性而多備的緩衝庫存。不確定性越高，安全庫存就該越高。',
+ tags:['需求預測 Agent','補貨採購 Agent'],strat:{name:'安全庫存增援計',sub:'爆品聲量偵測 ‧ 緩衝水位自動上調',at:'WH'},
+ kpi:{g:{big:'97%',bigLb:'訂單達交率',bar:97,l1:'庫存天數 42 天（爆品吃緊）',l2:'24h 出貨率 94%',note:'爆品備貨中'},
+      b:{big:'5 批',bigLb:'海運在途',bar:92,l1:'代工廠產能開始吃緊',note:'交期 92% 準時'},
+      r:{big:'35',bigLb:'威脅指數',bar:35,l1:'爆品斷貨風險上升',note:'升溫'}},
+ weather:{icon:'🌤️',label:'晴時多雲',windDir:35,windLabel:'東北風 ‧ 中',windSpeed:0.6,rain:false,night:false},
+ cam:{pos:[150,90,-150],look:[LOC.TPE.x,0,LOC.TPE.z+10],drift:[-50,0,40]},
+ news:'🔥 爆品警報：膠原蛋白＋毛孩關節粉需求飆升！',newsBad:true},
+{key:3,name:'斷鏈危機',title:'颱風來襲 ‧ 交期全面亮紅燈',date:'雙11 倒數 14 天',dur:16,
+ desc:'危機正面來襲！颱風打亂海運航班，日本原料船被迫滯留海上；同一時間，代工廠產能被各品牌搶滿，交期被迫延長。原料進不來、產能排不進——庫存天數開始下滑，斷鏈危機浮現。',
+ know:'<b>📚 觀念補給｜前置時間（Lead Time）</b>：從下單到貨品入倉的總時間。前置時間越長，就必須越早做決定；它一旦變長而你沒有反應，缺貨幾乎是必然。',
+ tags:['補貨採購 Agent','物流分流 Agent'],
+ kpi:{g:{big:'95%',bigLb:'訂單達交率',bar:95,l1:'庫存天數 38 天 ↓',l2:'爆品覆蓋率告急',note:'原料在途受阻'},
+      b:{big:'6 批',bigLb:'海運在途',bar:45,l1:'颱風滯留 2 批｜代工廠滿載',note:'交期僅 45% 準時'},
+      r:{big:'78',bigLb:'威脅指數',bar:78,l1:'颱風延誤＋產能滿載',note:'危機爆發'}},
+ weather:{icon:'🌀',label:'颱風 ‧ 海上警報',windDir:300,windLabel:'強陣風！',windSpeed:1.7,rain:true,night:false},
+ cam:{pos:[420,220,30],look:[240,0,-155],drift:[-90,-40,-20]},
+ news:'🌀 颱風警報！日本原料船滯留海上、交期亮紅燈',newsBad:true},
+{key:4,name:'動態補貨',title:'計策一 ‧ 動態補貨計',date:'雙11 倒數 12 天',dur:16,
+ desc:'補貨採購 Agent 發動「動態補貨計」：依最新需求與交期風險重算每一支品項的訂購點，分批下單、啟用替代供應商分散風險，最關鍵的急料直接改走空運包機。海運恢復後船隊加速進港，斷鏈危機逐步受控。',
+ know:'<b>📚 觀念補給｜動態補貨</b>：訂購點不是設好就不動的數字——需求、交期一變，訂購點與訂購量就要跟著重算。多源供應與海轉空，都是用「彈性」換「確定性」。',
+ tags:['補貨採購 Agent','物流分流 Agent'],strat:{name:'動態補貨計',sub:'重算訂購點 ‧ 多源分批下單 ‧ 急料海轉空',at:'FACT'},
+ kpi:{g:{big:'96%',bigLb:'訂單達交率',bar:96,l1:'庫存天數 41 天 ↑',l2:'急料空運在途',note:'補貨多源分批'},
+      b:{big:'8 批',bigLb:'海運＋空運在途',bar:75,l1:'替代供應商已加入',note:'交期回升至 75%'},
+      r:{big:'55',bigLb:'威脅指數',bar:55,l1:'危機受控中',note:'反攻開始'}},
+ weather:{icon:'🌥️',label:'颱風遠離',windDir:320,windLabel:'西北風 ‧ 中',windSpeed:0.9,rain:false,night:false},
+ cam:{pos:[140,100,90],look:[LOC.FACT.x,0,LOC.FACT.z],drift:[60,20,-60]},
+ news:'⚡ 動態補貨計發動：分批下單＋急料空運！'},
+{key:5,name:'效期保衛',title:'計策二 ‧ 先效期先出（FEFO）',date:'雙11 倒數 7 天',dur:15,
+ desc:'另一個敵人悄悄逼近——效期。效期管理 Agent 掃描全倉批號，發現數個批次效期偏短，再不出清就要變成報廢損失。「先效期先出計」發動：即期批次自動標記、優先揀貨，並導向雙11 促銷組合提前去化。',
+ know:'<b>📚 觀念補給｜FEFO（First Expired, First Out）</b>：保健食品倉儲鐵則——效期最短的先出貨。和 FIFO（先進先出）不同，FEFO 看的是「效期」而不是「入庫時間」。',
+ tags:['效期管理 Agent','出貨調度 Agent'],strat:{name:'先效期先出計',sub:'FEFO ‧ 即期批次自動導向促銷組合',at:'WH'},
+ kpi:{g:{big:'97%',bigLb:'訂單達交率',bar:97,l1:'庫存天數 40 天',l2:'即期品出清中 ↓',note:'效期防線穩固'},
+      b:{big:'8 批',bigLb:'在途批次',bar:85,l1:'航線全面恢復',note:'交期回升至 85%'},
+      r:{big:'42',bigLb:'威脅指數',bar:42,l1:'效期危機解除中',note:'局勢好轉'}},
+ weather:{icon:'☀️',label:'晴',windDir:35,windLabel:'東北風 ‧ 微',windSpeed:0.45,rain:false,night:false},
+ cam:{pos:[115,100,15],look:[LOC.WH.x,4,LOC.WH.z],drift:[-25,12,-28]},
+ news:'⏳ FEFO 發動：即期批次導向促銷組合出清'},
+{key:6,name:'雙11開戰',title:'午夜開賣 ‧ 訂單洪水',date:'11/11 00:00',dur:18,
+ desc:'午夜十二點，雙11 正式開戰！訂單如洪水般湧入，瞬間衝上平日十倍。出貨調度 Agent 啟動波次揀貨：把訂單依配送方式與倉區分批分區，揀貨路徑最佳化。倉庫燈火通明，全力迎戰。',
+ know:'<b>📚 觀念補給｜波次揀貨（Wave Picking）</b>：訂單爆量時不能一張一張揀。把訂單分成一波一波、按倉區與路線整批揀貨再分包，效率可以差好幾倍。',
+ tags:['出貨調度 Agent','物流分流 Agent'],
+ kpi:{g:{big:'×10',bigLb:'訂單量（對比平日）',bar:96,l1:'達交率 96%',l2:'波次揀貨全開',note:'午夜爆單湧入'},
+      b:{big:'8 批',bigLb:'在途批次',bar:90,l1:'到貨陸續入倉',note:'補給線穩定'},
+      r:{big:'60',bigLb:'威脅指數',bar:60,l1:'訂單洪峰',note:'大戰開打'}},
+ weather:{icon:'🌙',label:'深夜 ‧ 燈火通明',windDir:35,windLabel:'東北風 ‧ 微',windSpeed:0.4,rain:false,night:true},
+ cam:{pos:[155,140,-180],look:[LOC.WH.x+10,0,LOC.WH.z-10],drift:[-35,-25,40]},
+ news:'🔥 雙11 開賣！訂單量衝上平日 10 倍',newsBad:true,
+ flows:{orders:9,parcels:7}},
+{key:7,name:'爆倉分流',title:'計策三 ‧ 通路分流計',date:'11/11 14:00',dur:16,
+ desc:'爆倉警報！宅配車隊量能觸頂，出貨開始堆積。物流分流 Agent 發動「通路分流計」：即時把部分訂單導向超商取貨，並啟用外部倉支援出貨，雙線疏洪。出貨流重新順暢起來。',
+ know:'<b>📚 觀念補給｜通路分流</b>：單一物流管道一定有上限。把宅配、超商取貨、外倉出貨當成可以即時調度的「多條水道」，洪峰來時才有地方疏洪。',
+ tags:['物流分流 Agent','出貨調度 Agent'],strat:{name:'通路分流計',sub:'宅配轉超商 ‧ 外倉支援 ‧ 雙線疏洪',at:'HUB'},
+ kpi:{g:{big:'94%',bigLb:'訂單達交率',bar:94,l1:'庫存天數 33 天（快速去化）',l2:'24h 出貨率 88% ↓',note:'出貨量能緊繃'},
+      b:{big:'8 批',bigLb:'在途批次',bar:92,l1:'補給正常',note:'—'},
+      r:{big:'76',bigLb:'威脅指數',bar:76,l1:'爆倉＋宅配滿載',note:'最後一道難關'}},
+ weather:{icon:'⛅',label:'多雲',windDir:35,windLabel:'東北風 ‧ 微',windSpeed:0.5,rain:false,night:false},
+ cam:{pos:[170,120,-15],look:[LOC.HUB.x,0,LOC.HUB.z],drift:[-35,15,-28]},
+ news:'🚚 宅配滿載！通路分流計發動：轉超商＋外倉支援',newsBad:true,
+ flows:{orders:7,parcels:10}},
+{key:8,name:'決戰達交',title:'出貨高峰全面消化',date:'11/12 ～ 11/14',dur:15,
+ desc:'決戰時刻。波次揀貨與通路分流雙管齊下，出貨高峰被順利消化：訂單達交率守住 99.2%，24 小時出貨率回到 98%。危機勢力全面潰退，這場雙11 保衛戰，我們守住了。',
+ know:'<b>📚 觀念補給｜訂單達交率（OTIF）</b>：On-Time In-Full——準時且足量交付的訂單比例。它是消費者體驗的底線，也是供應鏈所有環節成果的總驗收。',
+ tags:['出貨調度 Agent','物流分流 Agent','效期管理 Agent'],
+ kpi:{g:{big:'99.2%',bigLb:'訂單達交率',bar:99,l1:'庫存天數 31 天',l2:'24h 出貨率 98% ↑',note:'達交保衛成功'},
+      b:{big:'8 批',bigLb:'在途批次',bar:95,l1:'北美魚油入港補位',note:'補給線暢通'},
+      r:{big:'22',bigLb:'威脅指數',bar:22,l1:'危機全面潰退',note:'勝局已定'}},
+ weather:{icon:'🌅',label:'黎明',windDir:35,windLabel:'東北風 ‧ 微',windSpeed:0.4,rain:false,night:false},
+ cam:{pos:[170,140,120],look:[60,0,0],drift:[-50,-20,-60]},
+ news:'🏆 達交率 99.2%！雙11 保衛戰勝利',
+ flows:{orders:4,parcels:8}},
+{key:9,name:'戰後復盤',title:'復盤 ‧ 讓下一仗更好打',date:'雙11 結束後',dur:16,
+ desc:'戰後盤點：庫存天數從 45 天降到 32 天、庫存周轉加快、即期品損失大減 82%、達交率守住 99.2%。這些數據將回饋到 S&OP 銷售與營運規劃，校正下一檔期的預測與備貨。供應鏈的戰爭沒有終點——AI Agent，永遠在線。',
+ know:'<b>📚 觀念補給｜S&OP（銷售與營運規劃）</b>：把銷售、行銷、採購、倉儲、物流拉到同一張計畫表上對齊的月度節奏。每一次大促的復盤，都是下一次 S&OP 的輸入。',
+ tags:['全體 AI Agent','S&OP 復盤會議'],
+ kpi:{g:{big:'99.2%',bigLb:'最終達交率',bar:99,l1:'庫存天數 45→32 天',l2:'即期損失 -82%',note:'完賣達交'},
+      b:{big:'4 批',bigLb:'在途批次',bar:98,l1:'回歸常態補貨',note:'交期 98% 準時'},
+      r:{big:'5',bigLb:'威脅指數',bar:5,l1:'經驗已寫入劇本庫',note:'備戰下一檔'}},
+ weather:{icon:'☀️',label:'晴',windDir:35,windLabel:'東北風 ‧ 微',windSpeed:0.4,rain:false,night:false},
+ cam:{pos:[280,360,300],look:[140,0,-40],drift:[-80,-40,-40]},
+ news:'📊 復盤完成：經驗回饋 S&OP，備戰下一檔期'},
+];
+
+// ============================================================
+//  幕引擎
+// ============================================================
+let phaseIdx=-1,phaseT=0,playing=true,speed=1,camMode='cine';
+const SPEEDS=[1,2,0.5];let speedIdx=0;
+let camFrom={pos:new THREE.Vector3(),look:new THREE.Vector3()};
+let camTo={pos:new THREE.Vector3(),look:new THREE.Vector3(),drift:new THREE.Vector3()};
+let camTweenT=1,curLook=new THREE.Vector3(60,0,0);
+
+function resolveSpec(unit,pi){
+  const tbl=WAY[unit];
+  if(!tbl)return null;
+  for(let i=pi;i>=0;i--)if(tbl[i])return tbl[i];
+  return null;
+}
+function setActorTarget(a,x,z,rot,state,dur){
+  const prevState=a.state;
+  a.state=state;
+  if(state==='hide'){
+    if(prevState==='hide'){a.mesh.visible=false;a.tween=null;return;}
+    a.tween={t:0,dur:1.2,from:{...a.cur},hideAfter:true};
+    return;
+  }
+  let y=a.baseY;
+  if(a.kind==='agent')y=Math.max(terrainH(x,z),0.5);
+  if(a.kind==='plane')y=46;
+  a.tgt={x,y,z,rot};
+  a.tween={t:-rand(0,0.5),dur:dur||5,from:{...a.cur}};
+  if(prevState==='hide'){
+    a.cur={x,y,z,rot};a.tween=null;
+    a.mesh.position.set(x,y,z);a.mesh.rotation.y=-rot;
+  }
+  a.mesh.visible=true;
+}
+function applyPhaseUnits(pi){
+  actors.forEach(a=>{
+    const spec=resolveSpec(a.unit,pi);
+    if(!spec)return;
+    if(spec.state==='hide'){setActorTarget(a,0,0,0,'hide',1);return;}
+    let x,z,rot;
+    if(spec.c){const o=onCurve(spec.c[0],spec.c[1]);x=o.x;z=o.z;rot=o.rot;}
+    else if(spec.p){x=spec.p[0];z=spec.p[1];rot=spec.rot||0;}
+    else{x=a.tgt.x;z=a.tgt.z;rot=a.tgt.rot;}
+    setActorTarget(a,x,z,rot,spec.state,spec.dur);
+  });
+  BEACONS.forEach(b=>{b.grp.visible=b.phases.includes(pi);});
+  typhoon.visible=(pi===3||pi===4);
+}
+
+const skyTgt={sky:new THREE.Color(0x9db4cc),fog:new THREE.Color(0x9db4cc),sunI:1,hemiI:0.85,sunC:new THREE.Color(0xfff2dd)};
+function setWeather(w){
+  windDirTgt=w.windDir;windSpeedTgt=w.windSpeed;
+  document.getElementById('weatherIcon').textContent=w.icon;
+  document.getElementById('weatherText').textContent=w.label;
+  document.getElementById('windText').textContent=w.windLabel;
+  document.getElementById('windArrow').style.transform='rotate('+(w.windDir+90)+'deg)';
+  rainPts.visible=!!w.rain;
+  if(w.night){skyTgt.sky.set(0x0a1424);skyTgt.fog.set(0x0a1424);skyTgt.sunI=0.18;skyTgt.hemiI=0.32;skyTgt.sunC.set(0x99aaff);}
+  else if(w.icon==='🌅'){skyTgt.sky.set(0x4a3a48);skyTgt.fog.set(0x4a3a48);skyTgt.sunI=0.55;skyTgt.hemiI=0.55;skyTgt.sunC.set(0xffb070);}
+  else if(w.rain||w.icon==='🌀'){skyTgt.sky.set(0x4e5c6c);skyTgt.fog.set(0x4e5c6c);skyTgt.sunI=0.4;skyTgt.hemiI=0.55;skyTgt.sunC.set(0xc8d4e0);}
+  else{skyTgt.sky.set(0x9db4cc);skyTgt.fog.set(0x9db4cc);skyTgt.sunI=1.0;skyTgt.hemiI=0.85;skyTgt.sunC.set(0xfff2dd);}
+}
+function lerpSky(dt){
+  const k=Math.min(1,dt*0.6);
+  scene.background.lerp(skyTgt.sky,k);
+  scene.fog.color.lerp(skyTgt.fog,k);
+  sun.intensity+=(skyTgt.sunI-sun.intensity)*k;
+  hemi.intensity+=(skyTgt.hemiI-hemi.intensity)*k;
+  sun.color.lerp(skyTgt.sunC,k);
+}
+
+// ---------- UI ----------
+const tlPhasesEl=document.getElementById('tlPhases');
+PHASES.forEach((p,i)=>{
+  const d=document.createElement('div');
+  d.className='ph clickable';
+  d.innerHTML='<div class="dot"></div><div class="pname">'+(i+1)+'. '+p.name+'</div><div class="bar"><i></i></div>';
+  d.onclick=()=>{setPhase(i);};
+  tlPhasesEl.appendChild(d);
+});
+const kpiPanelEl=document.getElementById('kpiPanel');
+const kpiMeta={
+  g:{f:FACTION.us,title:'我方戰力',sub:'桃園總倉 ✕ 5 位 AI Agent'},
+  b:{f:FACTION.sup,title:'供應戰線',sub:'海外原料 ✕ 代工廠 ✕ 海空運'},
+  r:{f:FACTION.risk,title:'危機勢力',sub:'颱風｜交期｜效期｜爆倉'},
+};
+['g','b','r'].forEach(k=>{
+  const m=kpiMeta[k];
+  const card=document.createElement('div');card.className='aCard';
+  card.innerHTML=
+   '<div class="aHead"><div class="aFlag" style="background:'+m.f.colorCss+'">'+m.f.char+'</div>'+
+   '<div><div class="aName">'+m.title+'</div><div class="aLeader">'+m.sub+'</div></div>'+
+   '<div class="aTroops"><div class="num" id="num_'+k+'">—</div><div class="lb" id="numlb_'+k+'"></div></div></div>'+
+   '<div class="aBarWrap"><div class="aBar" id="bar_'+k+'" style="background:'+m.f.colorCss+';width:0%"></div></div>'+
+   '<div class="aShips" id="l1_'+k+'">—</div>'+
+   '<div class="aShips" id="l2_'+k+'"></div>'+
+   '<div class="aMeta"><span>狀態</span><span id="mor_'+k+'">—</span></div>';
+  kpiPanelEl.appendChild(card);
+});
+function updateKpiUI(p){
+  ['g','b','r'].forEach(k=>{
+    const d=p.kpi[k];
+    document.getElementById('num_'+k).textContent=d.big;
+    document.getElementById('numlb_'+k).textContent=d.bigLb;
+    document.getElementById('bar_'+k).style.width=Math.max(3,d.bar)+'%';
+    document.getElementById('l1_'+k).textContent=d.l1||'';
+    document.getElementById('l2_'+k).textContent=d.l2||'';
+    document.getElementById('mor_'+k).textContent=d.note;
+  });
+}
+let newsTimer=null;
+function showNews(txt,bad){
+  const el=document.getElementById('newsFlash');
+  el.textContent=txt;el.classList.toggle('bad',!!bad);el.classList.add('show');
+  clearTimeout(newsTimer);
+  newsTimer=setTimeout(()=>el.classList.remove('show'),5200);
+}
+function showStrat(name,sub){
+  const b=document.getElementById('stratBanner');
+  document.getElementById('stratName').textContent=name;
+  document.getElementById('stratSub').textContent=sub||'';
+  b.classList.remove('play');
+  void b.offsetWidth;
+  b.classList.add('play');
+}
+function stratAnchor(key){return LOC[key]||{x:60,z:0};}
+
+// ---------- 幕切換 ----------
+let pendingStrat=null,pendingStratT=0;
+function setPhase(i){
+  if(i<0)i=0;if(i>=PHASES.length)i=PHASES.length-1;
+  phaseIdx=i;phaseT=0;
+  const p=PHASES[i];
+  applyPhaseUnits(i);
+  setWeather(p.weather);
+  updateKpiUI(p);
+  document.getElementById('phaseTitle').textContent=p.title;
+  document.getElementById('phaseDate').textContent=p.date;
+  document.getElementById('evDate').textContent=p.date;
+  document.getElementById('evTitle').textContent=(i+1)+'｜'+p.title;
+  document.getElementById('evDesc').textContent=p.desc;
+  document.getElementById('evKnow').innerHTML=p.know;
+  const tagsEl=document.getElementById('evTags');
+  tagsEl.innerHTML='';
+  if(p.strat){
+    const t=document.createElement('span');
+    t.className='tag strat';t.textContent='⚡ 計策：'+p.strat.name;
+    tagsEl.appendChild(t);
+  }
+  p.tags.forEach(tg=>{
+    const t=document.createElement('span');t.className='tag';t.textContent=tg;
+    tagsEl.appendChild(t);
+  });
+  const card=document.getElementById('eventCard');
+  card.classList.remove('show');
+  setTimeout(()=>card.classList.add('show'),120);
+  [...tlPhasesEl.children].forEach((el,j)=>{
+    el.classList.toggle('active',j===i);
+    el.classList.toggle('done',j<i);
+    el.querySelector('.bar i').style.width=j<i?'100%':'0%';
+  });
+  pendingStrat=p.strat||null;pendingStratT=1.1;
+  if(p.news)setTimeout(()=>showNews(p.news,p.newsBad),700);
+  musicPhase(i);
+  speakNarration(i);
+  if(camMode==='cine'){
+    camFrom.pos.copy(camera.position);
+    camFrom.look.copy(curLook);
+    camTo.pos.set(p.cam.pos[0],p.cam.pos[1],p.cam.pos[2]);
+    camTo.look.set(p.cam.look[0],p.cam.look[1],p.cam.look[2]);
+    camTo.drift=new THREE.Vector3(p.cam.drift[0],p.cam.drift[1],p.cam.drift[2]);
+    camTweenT=0;
+  }
+}
+
+// ---------- 單位每幀更新 ----------
+function easeIO(t){return t<0?0:t>1?1:t*t*(3-2*t);}
+function updateActors(dt,tNow){
+  for(const a of actors){
+    if(a.tween){
+      a.tween.t+=dt;
+      const tt=easeIO(a.tween.t/a.tween.dur);
+      if(a.tween.t>=0){
+        a.cur.x=a.tween.from.x+(a.tgt.x-a.tween.from.x)*tt;
+        a.cur.y=a.tween.from.y+(a.tgt.y-a.tween.from.y)*tt;
+        a.cur.z=a.tween.from.z+(a.tgt.z-a.tween.from.z)*tt;
+        let dr=a.tgt.rot-a.tween.from.rot;
+        while(dr>Math.PI)dr-=Math.PI*2;while(dr<-Math.PI)dr+=Math.PI*2;
+        a.cur.rot=a.tween.from.rot+dr*tt;
+      }
+      if(a.tween.t>=a.tween.dur){
+        if(a.tween.hideAfter)a.mesh.visible=false;
+        a.tween=null;
+      }
+    }
+    if(!a.mesh.visible)continue;
+    let y=a.cur.y,rzz=0;
+    if(a.kind==='ship'){
+      y+=0.35*Math.sin(tNow*1.3+a.idx*1.7);
+      rzz=0.04*Math.sin(tNow*1.1+a.idx);
+      if(a.state==='stall'){rzz=0.1*Math.sin(tNow*2.5);}
+    }
+    if(a.kind==='plane')y+=1.5*Math.sin(tNow*1.6);
+    if(a.kind==='agent')y+=0.5+0.5*Math.sin(tNow*1.8+a.cur.x);
+    a.mesh.position.set(a.cur.x,y,a.cur.z);
+    a.mesh.rotation.set(0,-a.cur.rot,rzz);
+    if(a.kind==='agent')a.mesh.rotation.set(0,0,0);
+  }
+}
+
+// ---------- 點擊查詢 ----------
+const raycaster=new THREE.Raycaster();
+const mouseV=new THREE.Vector2();
+let downXY=null;
+canvas.addEventListener('pointerdown',e=>{downXY=[e.clientX,e.clientY];});
+canvas.addEventListener('pointerup',e=>{
+  if(!downXY)return;
+  const moved=Math.hypot(e.clientX-downXY[0],e.clientY-downXY[1]);
+  downXY=null;
+  if(moved>6)return;
+  mouseV.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
+  raycaster.setFromCamera(mouseV,camera);
+  const hits=raycaster.intersectObjects(scene.children,true);
+  for(const h of hits){
+    let o=h.object;
+    while(o&&!(o.userData&&o.userData.actor))o=o.parent;
+    if(o&&o.userData.actor){
+      const a=o.userData.actor;
+      let html;
+      if(a.kind==='site'){
+        html='<b>'+a.label+'</b><br>'+(a.desc||'');
+      }else if(a.kind==='agent'){
+        html='<b>🤖 '+a.label+'</b><br>'+(a.desc||'')+'<br>狀態：值勤中';
+      }else{
+        const st={sail:'航行中',stall:'⚠ 滯留（颱風延誤）',dock:'入港卸貨',fly:'✈ 空運飛行中',hide:'—'}[a.state]||a.state;
+        html='<b>'+a.label+'</b><br>狀態：'+st;
+      }
+      showToast(e.clientX,e.clientY,html);
+      return;
+    }
+  }
+});
+let toastTimer=null;
+function showToast(x,y,html){
+  const t=document.getElementById('toast');
+  t.innerHTML=html;
+  t.style.left=Math.min(x+14,innerWidth-280)+'px';
+  t.style.top=Math.min(y+10,innerHeight-120)+'px';
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'),3600);
+}
+
+// ---------- 控制列 ----------
+const btnPlay=document.getElementById('btnPlay');
+btnPlay.onclick=()=>{playing=!playing;btnPlay.textContent=playing?'⏸ 暫停':'▶ 播放';};
+document.getElementById('btnPrev').onclick=()=>setPhase(phaseIdx-1);
+document.getElementById('btnNext').onclick=()=>setPhase(phaseIdx+1);
+document.getElementById('btnReplay').onclick=()=>setPhase(0);
+const btnSpeed=document.getElementById('btnSpeed');
+btnSpeed.onclick=()=>{speedIdx=(speedIdx+1)%SPEEDS.length;speed=SPEEDS[speedIdx];btnSpeed.textContent='速度 ×'+speed;};
+const btnCam=document.getElementById('btnCam');
+function setCamMode(m){
+  camMode=m;
+  btnCam.classList.toggle('on',m==='cine');
+  btnCam.textContent=m==='cine'?'🎥 電影運鏡':'🕹 自由視角';
+  if(m==='cine'){
+    const p=PHASES[Math.max(0,phaseIdx)];
+    camFrom.pos.copy(camera.position);camFrom.look.copy(controls.target);
+    curLook.copy(controls.target);
+    camTo.pos.set(p.cam.pos[0],p.cam.pos[1],p.cam.pos[2]);
+    camTo.look.set(p.cam.look[0],p.cam.look[1],p.cam.look[2]);
+    camTo.drift=new THREE.Vector3(p.cam.drift[0],p.cam.drift[1],p.cam.drift[2]);
+    camTweenT=0;
+  }
+}
+btnCam.onclick=()=>setCamMode(camMode==='cine'?'free':'cine');
+controls.addEventListener('start',()=>{if(camMode==='cine')setCamMode('free');});
+
+// ============================================================
+//  音樂系統（Web Audio 合成）
+// ============================================================
+const Music={ctx:null,bus:null,master:null,windGain:null,timer:null,
+  nextT:0,step:0,muted:false,vol:0.5,mood:null};
+const MOODS=[
+ {tempo:84, mel:.40,drum:1,minor:false,oct:0},   // 全景
+ {tempo:92, mel:.46,drum:1,minor:false,oct:1},   // 大促倒數
+ {tempo:100,mel:.36,drum:2,minor:true, oct:0},   // 爆品警訊
+ {tempo:108,mel:.30,drum:2,minor:true, oct:-1},  // 斷鏈危機
+ {tempo:112,mel:.44,drum:2,minor:false,oct:0},   // 動態補貨
+ {tempo:96, mel:.38,drum:1,minor:false,oct:0},   // 效期保衛
+ {tempo:132,mel:.50,drum:3,minor:true, oct:0},   // 雙11開戰
+ {tempo:126,mel:.44,drum:3,minor:true, oct:0},   // 爆倉分流
+ {tempo:104,mel:.48,drum:2,minor:false,oct:1},   // 決戰達交
+ {tempo:82, mel:.50,drum:1,minor:false,oct:0},   // 戰後復盤
+];
+const SCALE_MAJ=[0,2,4,7,9],SCALE_MIN=[0,3,5,7,10],ROOT=164.81; // E3
+function initAudio(){
+  if(Music.ctx)return;
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return;
+  const ctx=Music.ctx=new AC();
+  Music.master=ctx.createGain();Music.master.gain.value=Music.vol;
+  Music.master.connect(ctx.destination);
+  Music.bus=ctx.createGain();Music.bus.gain.value=1;
+  Music.bus.connect(Music.master);
+  const dly=ctx.createDelay(1);dly.delayTime.value=0.3;
+  const fb=ctx.createGain();fb.gain.value=0.26;
+  const wet=ctx.createGain();wet.gain.value=0.3;
+  Music.bus.connect(dly);dly.connect(fb);fb.connect(dly);dly.connect(wet);wet.connect(Music.master);
+  const buf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);
+  const ch=buf.getChannelData(0);
+  for(let i=0;i<ch.length;i++)ch[i]=Math.random()*2-1;
+  const noise=ctx.createBufferSource();noise.buffer=buf;noise.loop=true;
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=420;
+  Music.windGain=ctx.createGain();Music.windGain.gain.value=0;
+  noise.connect(lp);lp.connect(Music.windGain);Music.windGain.connect(Music.master);
+  noise.start();
+  Music.mood=MOODS[0];
+  Music.nextT=ctx.currentTime+0.15;
+  Music.timer=setInterval(musicScheduler,60);
+}
+function pluck(t,freq,vol){
+  const ctx=Music.ctx;
+  const g=ctx.createGain();
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(vol,t+0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+1.1);
+  const o1=ctx.createOscillator();o1.type='triangle';o1.frequency.value=freq;
+  const o2=ctx.createOscillator();o2.type='square';o2.frequency.value=freq*2.004;
+  const g2=ctx.createGain();g2.gain.value=0.12;
+  o1.connect(g);o2.connect(g2);g2.connect(g);
+  g.connect(Music.bus);
+  o1.start(t);o2.start(t);o1.stop(t+1.2);o2.stop(t+1.2);
+}
+function droneNote(t,freq,dur,vol){
+  const ctx=Music.ctx;
+  const g=ctx.createGain();
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(vol,t+dur*0.3);
+  g.gain.linearRampToValueAtTime(0,t+dur);
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=600;
+  const o1=ctx.createOscillator();o1.type='sawtooth';o1.frequency.value=freq;
+  const o2=ctx.createOscillator();o2.type='sawtooth';o2.frequency.value=freq*1.006;
+  o1.connect(lp);o2.connect(lp);lp.connect(g);g.connect(Music.bus);
+  o1.start(t);o2.start(t);o1.stop(t+dur+0.1);o2.stop(t+dur+0.1);
+}
+function warDrum(t,vol,pitch){
+  const ctx=Music.ctx;
+  const o=ctx.createOscillator();o.type='sine';
+  o.frequency.setValueAtTime(pitch||130,t);
+  o.frequency.exponentialRampToValueAtTime(44,t+0.25);
+  const g=ctx.createGain();
+  g.gain.setValueAtTime(vol,t);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+0.38);
+  o.connect(g);g.connect(Music.master);
+  o.start(t);o.stop(t+0.45);
+}
+function gong(t,vol){
+  const ctx=Music.ctx;
+  [1,1.483,2.179,2.731].forEach((r,i)=>{
+    const o=ctx.createOscillator();o.type='sine';o.frequency.value=130*r;
+    const g=ctx.createGain();
+    g.gain.setValueAtTime(vol/(i+1.6),t);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+2.6-i*0.35);
+    o.connect(g);g.connect(Music.master);
+    o.start(t);o.stop(t+2.7);
+  });
+}
+function musicScheduler(){
+  const ctx=Music.ctx;if(!ctx)return;
+  if(ctx.state==='suspended'){ctx.resume();return;}
+  const m=Music.mood||MOODS[0];
+  const stepDur=60/m.tempo/4;
+  while(Music.nextT<ctx.currentTime+0.18){
+    const t=Music.nextT,s=Music.step;
+    const scale=m.minor?SCALE_MIN:SCALE_MAJ;
+    if(s%2===0&&Math.random()<m.mel){
+      const deg=scale[Math.floor(Math.random()*scale.length)];
+      const oct=Math.floor(Math.random()*2)+1+(m.oct||0);
+      pluck(t,ROOT*Math.pow(2,deg/12)*Math.pow(2,oct),0.14);
+    }
+    if(s%16===0){
+      droneNote(t,ROOT/2,16*stepDur*1.05,m.minor?0.08:0.06);
+    }
+    if(m.drum>=1&&s%8===0)warDrum(t,0.42,130);
+    if(m.drum>=2&&s%8===4)warDrum(t,0.3,170);
+    if(m.drum>=3){
+      if(s%4===2)warDrum(t,0.24,200);
+      if(Math.random()<0.16)warDrum(t+stepDur*0.5,0.18,240);
+    }
+    Music.nextT+=stepDur;
+    Music.step++;
+  }
+}
+function musicPhase(i){
+  Music.mood=MOODS[i]||MOODS[0];
+  if(Music.ctx)gong(Music.ctx.currentTime,0.35);
+}
+function stratHit(){
+  if(!Music.ctx)return;
+  const t=Music.ctx.currentTime;
+  gong(t,0.5);
+  warDrum(t,0.6,110);warDrum(t+0.2,0.45,90);
+}
+const btnMute=document.getElementById('btnMute');
+btnMute.onclick=()=>{
+  if(!Music.ctx)initAudio();
+  Music.muted=!Music.muted;
+  updateMusicGain();
+  btnMute.textContent=Music.muted?'🔇 靜音':'🔊 音樂';
+};
+window.__audioState=()=>Music.ctx?Music.ctx.state:'none';
+
+// ============================================================
+//  旁白系統（Web Speech API）
+// ============================================================
+const NARRATION=[
+ '歡迎來到供應鏈作戰指揮中心。我們的戰場，從日本與北美的原料供應商出發，經海運抵達台灣港口，送進 GMP 代工廠生產，成品進入桃園總倉，最後配送到全台每一位消費者、和每一位毛孩家長手中。五位 AI Agent，已在各自的崗位就位。',
+ '雙11 倒數三十天。需求預測 Agent 整合歷史銷量、檔期活動與社群聲量，把整體需求預測上修為平日的三倍。補貨 Agent 同步提前下單、鎖定產能。一場大戰，即將開打。',
+ '警報！膠原蛋白飲與毛孩關節保健粉在社群爆紅，單品需求直線飆升。Agent 立即發動安全庫存增援計，上調爆品的緩衝水位，提前增援備貨。',
+ '危機來襲！颱風攪亂海運航線，日本原料船滯留海上；代工廠產能同時被搶滿，交期全面亮起紅燈。原料進不來，庫存天數開始下滑，斷鏈危機浮現。',
+ '補貨 Agent 發動動態補貨計：重算訂購點、分批下單、啟用替代供應商，最關鍵的急料，直接改走空運包機。斷鏈危機，逐步受控。',
+ '另一個敵人悄悄逼近——效期。效期 Agent 依照先效期先出原則，自動標記即期批次，導向促銷組合提前出清，把報廢損失降到最低。',
+ '午夜十二點，雙11 正式開戰！訂單如洪水湧入，瞬間衝上平日十倍。出貨 Agent 啟動波次揀貨，倉庫燈火通明，全力迎戰。',
+ '爆倉警報！宅配量能觸頂，出貨開始堆積。物流 Agent 發動通路分流計，把訂單即時導向超商取貨，並啟用外部倉支援，雙線疏洪。',
+ '決戰時刻。出貨高峰順利消化，訂單達交率守住百分之九十九點二，二十四小時出貨率回到九成八。危機勢力，全面潰退。',
+ '戰後復盤：庫存天數下降、周轉加快、即期損失大減八成。這些經驗將回饋到銷售與營運規劃，校正下一個檔期。供應鏈的戰爭沒有終點——AI Agent，永遠在線。'
+];
+const Narr={on:true,active:false,voice:null,pending:null,guard:null,supported:('speechSynthesis' in window)};
+function pickVoice(){
+  if(!Narr.supported)return;
+  const vs=speechSynthesis.getVoices();
+  Narr.voice=vs.find(v=>/zh[-_]TW/i.test(v.lang))
+    ||vs.find(v=>/zh[-_]HK/i.test(v.lang))
+    ||vs.find(v=>/^zh/i.test(v.lang))||null;
+}
+if(Narr.supported){pickVoice();speechSynthesis.onvoiceschanged=pickVoice;}
+function updateMusicGain(){
+  if(!Music.master)return;
+  const duck=(Narr.on&&Narr.active)?0.38:1;
+  Music.master.gain.value=Music.muted?0:Music.vol*duck;
+}
+function stopNarration(){
+  if(!Narr.supported)return;
+  clearTimeout(Narr.pending);clearTimeout(Narr.guard);
+  speechSynthesis.cancel();
+  Narr.active=false;updateMusicGain();
+}
+function speakNarration(i){
+  if(!Narr.supported)return;
+  stopNarration();
+  if(!Narr.on)return;
+  const txt=NARRATION[i];
+  if(!txt)return;
+  Narr.active=true;updateMusicGain();
+  Narr.pending=setTimeout(()=>{
+    const u=new SpeechSynthesisUtterance(txt);
+    if(Narr.voice)u.voice=Narr.voice;
+    u.lang=Narr.voice?Narr.voice.lang:'zh-TW';
+    u.rate=1.05;u.pitch=1.0;u.volume=1;
+    u.onend=u.onerror=()=>{Narr.active=false;updateMusicGain();};
+    speechSynthesis.speak(u);
+  },650);
+  Narr.guard=setTimeout(()=>{Narr.active=false;updateMusicGain();},60000);
+}
+const btnNarr=document.getElementById('btnNarr');
+btnNarr.onclick=()=>{
+  Narr.on=!Narr.on;
+  btnNarr.classList.toggle('on',Narr.on);
+  btnNarr.textContent=Narr.on?'🗣 旁白':'🤐 旁白關';
+  if(!Narr.on)stopNarration();
+  else if(phaseIdx>=0)speakNarration(phaseIdx);
+};
+window.__narrState=()=>({supported:Narr.supported,on:Narr.on,active:Narr.active,
+  voice:Narr.voice?Narr.voice.name+'/'+Narr.voice.lang:null,
+  speaking:Narr.supported?speechSynthesis.speaking:false});
+
+// ---------- 開始 ----------
+document.getElementById('btnStart').onclick=()=>{
+  document.getElementById('intro').classList.add('hide');
+  initAudio();
+  setPhase(0);
+};
+
+// ---------- 主迴圈 ----------
+const clock=new THREE.Clock();
+function frame(){
+  const dt=Math.min(clock.getDelta(),0.1)*speed;
+  const tNow=clock.elapsedTime;
+  if(phaseIdx>=0&&playing){
+    phaseT+=dt;
+    const p=PHASES[phaseIdx];
+    const el=tlPhasesEl.children[phaseIdx];
+    if(el)el.querySelector('.bar i').style.width=Math.min(100,phaseT/p.dur*100)+'%';
+    if(phaseT>=p.dur&&!(Narr.on&&Narr.active)){
+      if(phaseIdx<PHASES.length-1)setPhase(phaseIdx+1);
+      else{playing=false;btnPlay.textContent='▶ 播放';}
+    }
+  }
+  if(pendingStrat){
+    pendingStratT-=dt;
+    if(pendingStratT<=0){
+      showStrat(pendingStrat.name,pendingStrat.sub);
+      const an=stratAnchor(pendingStrat.at);
+      triggerStratFX(an.x,an.z);
+      stratHit();
+      pendingStrat=null;
+    }
+  }
+  if(phaseIdx>=0&&camMode==='cine'){
+    camTweenT=Math.min(1,camTweenT+dt/3.2);
+    const e=easeIO(camTweenT);
+    const p=PHASES[phaseIdx];
+    const prog=Math.min(1,phaseT/p.dur);
+    const _t=new THREE.Vector3().copy(camTo.pos).addScaledVector(camTo.drift,prog);
+    camera.position.lerpVectors(camFrom.pos,_t,e);
+    curLook.lerpVectors(camFrom.look,camTo.look,e);
+    camera.lookAt(curLook);
+    controls.target.copy(curLook);
+  }else{
+    controls.update();
+    curLook.copy(controls.target);
+  }
+  if(phaseIdx>=0){
+    updateActors(dt,tNow);
+    updateShuttles(dt,phaseIdx);
+    tickFlows(dt,PHASES[phaseIdx]);
+  }
+  animWater(tNow);
+  updateArcs(orderPool,dt);
+  updateArcs(parcelPool,dt);
+  updateWind(dt);
+  updateRain(dt,curLook);
+  updateStratFX(dt);
+  lerpSky(dt);
+  // 危機警標脈動
+  BEACONS.forEach((b,i)=>{
+    if(b.grp.visible)b.cyl.material.opacity=0.18+0.16*(0.5+0.5*Math.sin(tNow*4+i));
+  });
+  // 颱風旋轉
+  if(typhoon.visible)typhoon.material.rotation-=dt*1.2;
+  // 倉庫夜戰燈光（雙11）
+  const night=(phaseIdx===6||phaseIdx===7);
+  whGlow.intensity+=((night?2.2+0.5*Math.sin(tNow*6):0)-whGlow.intensity)*dt*3;
+  // 風聲
+  if(Music.windGain&&!Music.muted)Music.windGain.gain.value=windSpeedCur*0.045;
+  // 羅盤
+  const az=Math.atan2(camera.position.x-curLook.x,camera.position.z-curLook.z);
+  document.getElementById('needle').style.transform='rotate('+(180-az/DEG)+'deg)';
+  renderer.render(scene,camera);
+}
+renderer.setAnimationLoop(frame);
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+// 開場前先佈署第0幕（背景）
+applyPhaseUnits(0);
+setWeather(PHASES[0].weather);
+updateKpiUI(PHASES[0]);
+
+}catch(err){fatal('初始化錯誤：'+err.message+'<br><pre style="font-size:11px;white-space:pre-wrap">'+(err.stack||'')+'</pre>');console.error(err);}
+}
+</script>
+</body>
+</html>
